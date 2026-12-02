@@ -53,7 +53,7 @@ void runUsbPd(usbpd::RegisterReader& bus, usbpd::Controller& onsemi,
 }
 ```
 
-Use `port.start({0x22, 0})` on a board where only FUSB302B is expected. On Arduino, call `port.poll()` in `loop()`. On ESP-IDF or STM32, run the poll and mode requests in the same task and yield regularly so the native timer callbacks can run. On STM32, forward `HAL_GPIO_EXTI_Callback()` to `PD_PortStm32_DispatchExti()` with an interrupt priority allowed to call FreeRTOS ISR APIs.
+Use `port.start({0x22, 0})` on a board where only FUSB302B is expected. On Arduino, call `port.poll()` in `loop()`. On ESP-IDF or STM32, run the poll and mode requests in the same task and yield regularly so the native timer callbacks can run. The shipped profiles use `USBPD_PORT_POLLING` and sample ALERT in that task at a 1 ms cadence. With a custom STM32 build using the raw NXP interrupt path, forward `HAL_GPIO_EXTI_Callback()` to `PD_PortStm32_DispatchExti()` at a FreeRTOS-safe interrupt priority.
 
 | Runtime field | Use |
 | --- | --- |
@@ -63,7 +63,7 @@ Use `port.start({0x22, 0})` on a board where only FUSB302B is expected. On Ardui
 | `state().source`, `.dfp` | Current power role and data role. Check the data role before initiating a mode. |
 | `state().reversed` | CC2 is active. Use the negotiated orientation in the board's mux callback. |
 
-The portable FUSB302B HAL has one active callback binding. For a multi-connector board, use a separate design for routing native HAL calls before starting a second FUSB302B instance. [Port API](https://github.com/stefanofante/USBPD-Stack/blob/develop/include/usbpd/port.hpp) · [Reference board bus](https://github.com/stefanofante/USBPD-Stack/blob/develop/examples/controller_bus.hpp) · [FUSB302B HAL](https://github.com/stefanofante/USBPD-Stack/blob/develop/include/usbpd/fusb302_hal.hpp)
+FUSB302B uses one active C++ backend per firmware. If the shared DPM is already owned, startup returns `BackendFailed`. A failed register setup also returns `BackendFailed` and releases the binding. [Port API](https://github.com/stefanofante/USBPD-Stack/blob/develop/include/usbpd/port.hpp) · [Reference board bus](https://github.com/stefanofante/USBPD-Stack/blob/develop/examples/controller_bus.hpp) · [FUSB302B HAL](https://github.com/stefanofante/USBPD-Stack/blob/develop/include/usbpd/fusb302_hal.hpp)
 
 ## Source map
 
