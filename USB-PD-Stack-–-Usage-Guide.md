@@ -1,3 +1,8 @@
+## C++ firmware API
+
+The current `develop` branch uses `usbpd::Port` for identification, startup
+and polling on both controller paths. [Current integration guide](https://github.com/stefanofante/USBPD-Stack/blob/develop/docs/library_usage.md)
+
 ## Overview
 
 This guide explains how to integrate the USB Power Delivery stack with the NXP

@@ -4,9 +4,11 @@
 
 # USBPD-Stack
 
-USBPD-Stack is the ST-LINE port of the NXP USB Power Delivery stack for the
-PTN5110. The current public source includes Arduino, ESP32-S3 and STM32Cube
-adapters. Use the guide for the branch and file layout published on GitHub.
+The `develop` branch now exposes a common C++ port API with I²C identification
+for PTN5110 and FUSB302B. It includes the NXP backend and the C++ FUSB302B
+adapter. Building the FUSB302B path requires a compatible local onsemi core.
+The shared Alt Mode policy and platform examples are in the source repository.
+[Source and examples](https://github.com/stefanofante/USBPD-Stack/tree/develop)
 
 - [USB PD Stack – Usage Guide](USB-PD-Stack-%E2%80%93-Usage-Guide)
 - [PTN5110 documents and integration notes](PTN5110-Integration)
