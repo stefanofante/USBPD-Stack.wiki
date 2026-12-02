@@ -1,16 +1,17 @@
 ## Overview
 
 This guide explains how to integrate the USB Power Delivery stack with the NXP
-PTN5110 TCPC on non-NXP platforms. The repository now follows a classic
-`include/` + `src/` layout:
+PTN5110 TCPC on non-NXP platforms. The published repository separates the stack, MCU adapters and controller source:
 
 - `include/` – public headers for the core stack, PTN5110 driver and
   platform-specific configuration structures.
-- `src/` – C sources grouped by concern (`alt_mode/`, `ptn5110/`, `port/`,
-  `support/`, …).
+- `src/` – PD policy, packet handling, timers and optional Alternate Mode helpers.
+- `port/` – platform-specific scheduling and IRQ integration.
+- `support/` – I²C, GPIO and OS adapters.
+- `third_party/nxp_pd/` – NXP PTN5110 controller source and registers.
 - `docs/` – user documentation and Ellisys compliance reports.
 
-Adapters located under `src/support/<platform>/` supply the minimum glue (I²C,
+Adapters located under `support/src/<platform>/` supply the minimum glue (I²C,
 GPIO, timers, mutexes) required by the core state machine.
 
 ## Prerequisites
@@ -26,9 +27,9 @@ GPIO, timers, mutexes) required by the core state machine.
 - **Policy Engine (`src/usb_pd_policy.c`)** – Implements the PD state machine.
 - **Device Policy Manager (`src/usb_pd_interface.c`)** – Creates PD instances,
   dispatches events and coordinates the power policy callbacks.
-- **PTN5110 driver (`src/ptn5110/`)** – Handles TCPC register access, ALERT
+- **PTN5110 driver (`third_party/nxp_pd/src/ptn5110/`)** – Handles TCPC register access, ALERT
   interrupts and bus recovery.
-- **Platform adapters (`src/support/<platform>/`)** – Provide HAL bindings for
+- **Platform adapters (`support/src/<platform>/`)** – Provide HAL bindings for
   I²C, GPIO, OS primitives and timers.
 - **Timers (`src/usb_pd_timer.c`)** – Keeps protocol timeouts and cooperates with
   the adapters to obtain a 1 ms tick.
@@ -117,3 +118,7 @@ Include headers from `include/` and add the sources under `src/` to your build.
 - `README.md` – project summary and roadmap.
 - `docs/compliance_test_report/` – Ellisys captures for reference.
 - PTN5110 documentation – <https://www.nxp.com/products/interfaces/usb-interfaces/usb-type-c/usb-pd-phy-and-cc-logic/usb-pd-tcpc-phy-ic:PTN5110>
+
+## ST-LINE documentation
+
+[USBPD-Stack](https://www.stline.it/wiki/usbpd-stack/) · [USB PD PDOs](https://www.stline.it/wiki/usb-pd-pdo/) · [Open Lab](https://www.stline.it/open-lab/usbpd-stack/)
