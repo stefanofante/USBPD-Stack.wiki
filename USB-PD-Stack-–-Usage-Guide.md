@@ -1,128 +1,39 @@
-## C++ firmware API
+# Firmware examples
 
-The current `develop` branch uses `usbpd::Port` for identification, startup
-and polling on both controller paths. [Current integration guide](https://github.com/stefanofante/USBPD-Stack/blob/develop/docs/library_usage.md)
+Check out the `develop` branch and run these commands from the repository root. PlatformIO installs the compiler and target SDK. The STM32 examples build FreeRTOS from the corresponding STM32Cube package.
 
-## Overview
+| Target | Build command | Entry point |
+| --- | --- | --- |
+| Arduino, Adafruit QT Py ESP32-S3 N4R2 | `pio run -e usbpd_example_arduino` | [`setup()` and `loop()`](https://github.com/stefanofante/USBPD-Stack/blob/develop/examples/arduino/main.cpp) |
+| ESP-IDF, ESP32-S3-DevKitC-1 8 MB | `pio run -d examples/esp32s3` | [`app_main()`](https://github.com/stefanofante/USBPD-Stack/blob/develop/examples/esp32s3/main/main.cpp) |
+| STM32Cube + FreeRTOS, Nucleo F303RE | `pio run -e nucleo_f303re` | [board startup and PD task](https://github.com/stefanofante/USBPD-Stack/tree/develop/examples/stm32) |
+| STM32Cube + FreeRTOS, Nucleo F446RE | `pio run -e nucleo_f446re` | [board startup and PD task](https://github.com/stefanofante/USBPD-Stack/tree/develop/examples/stm32) |
+| STM32Cube + FreeRTOS, Nucleo H743ZI | `pio run -e nucleo_h743zi` | [board startup and PD task](https://github.com/stefanofante/USBPD-Stack/tree/develop/examples/stm32) |
 
-This guide explains how to integrate the USB Power Delivery stack with the NXP
-PTN5110 TCPC on non-NXP platforms. The published repository separates the stack, MCU adapters and controller source:
+To use Espressif's CLI, activate an ESP-IDF 5.x shell and run:
 
-- `include/` – public headers for the core stack, PTN5110 driver and
-  platform-specific configuration structures.
-- `src/` – PD policy, packet handling, timers and optional Alternate Mode helpers.
-- `port/` – platform-specific scheduling and IRQ integration.
-- `support/` – I²C, GPIO and OS adapters.
-- `third_party/nxp_pd/` – NXP PTN5110 controller source and registers.
-- `docs/` – user documentation and Ellisys compliance reports.
+```sh
+idf.py -C examples/esp32s3 set-target esp32s3
+idf.py -C examples/esp32s3 build
+```
 
-Adapters located under `support/src/<platform>/` supply the minimum glue (I²C,
-GPIO, timers, mutexes) required by the core state machine.
+On Linux, `sh tests/host/run.sh` exercises chip selection, fixed 5 V requests and the PTN5110 DisplayPort transaction using simulated controller callbacks.
 
-## Prerequisites
+## Wire the controller
 
-- Familiarity with USB Type-C roles (Source, Sink, DRP) and PD negotiation.
-- A PTN5110 connected through I²C with the ALERT pin wired to a GPIO capable of
-  edge interrupts.
-- A C toolchain for the target MCU (ESP-IDF, STM32Cube, Arduino, PlatformIO, …).
-- Correct pull-ups on SDA/SCL (external or MCU internal pull-ups when supported).
+| Signal | ESP32-S3 examples | Nucleo examples |
+| --- | --- | --- |
+| SDA | GPIO18 | PB9 |
+| SCL | GPIO17 | PB8 |
+| PTN5110 ALERT or FUSB302B INT_N | GPIO8 | PB5 |
+| I²C clock | 400 kHz | Approximately 100 kHz |
 
-## Key Components
+Use external SDA/SCL pull-ups to the I/O rail and connect a common ground. Check the controller board's power, CC and VBUS wiring before attaching a USB-C partner. The default seven-bit addresses are `0x22` for FUSB302B and `0x50` for PTN5110. For a different strap, pass the board's address to `Port::start()` as shown in the [integration guide](Firmware-Integration#start-and-poll).
 
-- **Policy Engine (`src/usb_pd_policy.c`)** – Implements the PD state machine.
-- **Device Policy Manager (`src/usb_pd_interface.c`)** – Creates PD instances,
-  dispatches events and coordinates the power policy callbacks.
-- **PTN5110 driver (`third_party/nxp_pd/src/ptn5110/`)** – Handles TCPC register access, ALERT
-  interrupts and bus recovery.
-- **Platform adapters (`support/src/<platform>/`)** – Provide HAL bindings for
-  I²C, GPIO, OS primitives and timers.
-- **Timers (`src/usb_pd_timer.c`)** – Keeps protocol timeouts and cooperates with
-  the adapters to obtain a 1 ms tick.
+## Check the result
 
-## Build-Time Configuration
+- **Arduino** prints `USB PD start result 0` for successful startup, followed by `Controller 1` for FUSB302B or `Controller 2` for PTN5110. Open the serial monitor at 115200 baud.
+- **ESP-IDF** logs the controller ID at startup and the explicit contract transition after negotiating with a PD Source.
+- **STM32** lights the green user LED while an explicit PD contract is active. If it stays dark, use a debugger at `runUsbPdTask()` to distinguish a startup failure from a failed negotiation.
 
-Configuration flags live in `include/usb_pd_config.h`. A helper section ensures
-exactly one of the following is set to `1`:
-
-- `PD_CONFIG_TARGET_ESP32S3`
-- `PD_CONFIG_TARGET_ARDUINO`
-- `PD_CONFIG_TARGET_STM32`
-
-If none is defined the code defaults to ESP32-S3 for backwards compatibility.
-Override the macros via compiler definitions or your build system (`build_flags`
-in PlatformIO, `add_compile_definitions` in CMake, etc.). Other notable options
-include `PD_CONFIG_MAX_PORT`, `PD_CONFIG_ALT_MODE_SUPPORT` and
-`PD_CONFIG_PD3_PPS_ENABLE`.
-
-## Typical Initialisation Flow
-
-1. **Describe the hardware** using `pd_phy_<platform>_config_t`:
-   - ESP32-S3: assign SDA/SCL GPIOs, desired I²C speed and FreeRTOS priorities.
-   - STM32: provide `I2C_HandleTypeDef*`, ALT pin, IRQ priority and timeout.
-   - Arduino: pass a `TwoWire*`, GPIO numbers and whether internal pull-ups are
-     available.
-2. **Fill the PD instance configuration** (`pd_instance_config_t`):
-   - Choose roles (source/sink/DRP) and populate PDO tables.
-   - Link `phyConfig` to the platform structure and set `phyType = kPD_PhyPTN5110`.
-3. **Implement callbacks** for policy decisions and power management via
-   `pd_stack_callback_t` and `pd_power_handle_callback_t`.
-4. **Call `PD_InstanceInit`** and keep the returned `pd_handle`. The platform
-   adapter will automatically register timers/interrupts when available.
-5. **Drive the task loop**: run `PD_InstanceTask` in a FreeRTOS task or the main
-   loop (Arduino) and make sure the shared 1 ms tick is active (see platform
-   sections below).
-
-## Platform Notes
-
-### ESP32-S3
-
-- Implemented on top of ESP-IDF FreeRTOS APIs. The adapter installs a 1 ms
-  timer and uses I²C driver instance `i2c_instance` from `pd_phy_esp32s3_config_t`.
-- Run `PD_InstanceTask` inside a dedicated task; the adapter registers the timer
-  callback as soon as one instance is present.
-
-### Arduino
-
-- Cooperative design: call `PD_PortArduino_TaskTick()` and `PD_InstanceTask()`
-  inside `loop()`.
-- Uses `TwoWire` for I²C and basic critical sections for ALERT handling.
-
-### STM32 (F3/F4/H7)
-
-- Requires Cube HAL handles and FreeRTOS. Supply the HAL I²C pointer, ALERT GPIO
-  information and IRQ priorities in `pd_phy_stm32_config_t`.
-- The adapter takes care of EXTI dispatching through `PD_PortStm32_DispatchExti`.
-
-## Build the firmware examples
-
-Run these commands from the root of the USBPD-Stack checkout. Each example
-includes the PTN5110 and FUSB302B backends and probes the wired controller at
-startup.
-
-| Framework and board | Command |
-| --- | --- |
-| Arduino on Adafruit QT Py ESP32-S3 N4R2 | `pio run -e usbpd_example_arduino` |
-| Native ESP-IDF on ESP32-S3-DevKitC-1 | `pio run -d examples/esp32s3` |
-| STM32Cube and FreeRTOS on Nucleo F303RE | `pio run -e nucleo_f303re` |
-| STM32Cube and FreeRTOS on Nucleo F446RE | `pio run -e nucleo_f446re` |
-| STM32Cube and FreeRTOS on Nucleo H743ZI | `pio run -e nucleo_h743zi` |
-
-See the wiring and direct ESP-IDF build commands in the repository.
-[Examples and commands](https://github.com/stefanofante/USBPD-Stack/tree/develop#examples) · [Board wiring](https://github.com/stefanofante/USBPD-Stack/blob/develop/docs/library_usage.md#stm32-nucleo-examples)
-
-## Diagnostics
-
-- Enable debug macros in `usb_pd_config.h` to trace message exchanges.
-- Use `PD_Control(..., PD_CONTROL_GET_PD_STATE, ...)` to inspect the current
-  state machine node.
-- The PTN5110 driver exposes helpers to read fault status and regulate VBUS.
-
-## Additional Resources
-
-- `README.md` – project summary and roadmap.
-- `docs/compliance_test_report/` – Ellisys captures for reference.
-- PTN5110 documentation – <https://www.nxp.com/products/interfaces/usb-interfaces/usb-type-c/usb-pd-phy-and-cc-logic/usb-pd-tcpc-phy-ic:PTN5110>
-
-## ST-LINE documentation
-
-[USBPD-Stack](https://www.stline.it/wiki/usbpd-stack/) · [USB PD PDOs](https://www.stline.it/wiki/usb-pd-pdo/) · [Open Lab](https://www.stline.it/open-lab/usbpd-stack/)
+The examples configure a fixed 5 V Sink/UFP. Use a PD-capable Source to verify an explicit contract. To exercise Alternate Mode negotiation on a board with mux, lane and HPD hardware, supply the relevant [mode adapter](Alternate-Modes).

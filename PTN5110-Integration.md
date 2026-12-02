@@ -1,27 +1,30 @@
-# PTN5110 integration
+# Controller bring-up
 
-The PTN5110 uses TCPCI over I²C. Read the manufacturer and product identification
-before enabling a controller. With the PTN5110, read the 16-bit little-endian
-VID at register 0x00, PID at 0x02 and device revision at 0x04. NXP specifies VID
-0x1FC9 and PID 0x5110. SLV_ADDR selects one of the seven-bit addresses 0x50
-through 0x53. Connect the active-low ALERT pin to the MCU interrupt input.
+## Identify the installed controller
 
-NXP lists data sheet Rev. 1.6 and errata Rev. 1.0. The errata applies to the
-PTN5110NTHQ unpowered-CC test. The vendor describes a circuit workaround for
-that hardware variant. [NXP data sheet](https://www.nxp.com/docs/en/data-sheet/PTN5110.pdf) · [NXP errata](https://www.nxp.com/docs/en/errata/ES_PTN5110NTHQ.pdf)
+Use read-only I²C transactions before configuring the controller. Addresses below are seven-bit values as used by `usbpd::Addresses`. Read both bytes for PTN5110 word registers, least significant byte first.
 
-The published USBPD-Stack source began with MCUXpresso 25.06.00. The 26.09.00
-middleware includes a PTN5110 VCONN initialization change and a zero-byte
-receive-count guard. The December 2026 middleware preview has a separate
-release branch. [NXP middleware 26.09.00](https://github.com/nxp-mcuxpresso/mcuxsdk-middleware-usb/tree/release/26.09.00/pd)
+| Controller | Address | Identity check |
+| --- | --- | --- |
+| PTN5110 | `0x50`–`0x53` | Register `0x00` holds VID `0x1FC9`; `0x02` holds PID `0x5110`; `0x04` holds device revision. |
+| FUSB302B | `0x22`–`0x25` | Register `0x01` holds DEVICE_ID. Bits 7:4 must be `0x9`. Bits 3:2 must equal the configured address minus `0x22`. Bits 1:0 report the revision. |
 
-## Using a second controller
+| Start result | Check |
+| --- | --- |
+| `InvalidAddress` | Match the strapped address and pass it in seven-bit form. A zero address disables that probe. |
+| `Missing` | Check power, common ground, SDA/SCL pull-ups and the ID bytes. An ACK alone is insufficient. |
+| `Ambiguous` | Two valid IDs responded. Give the port its actual controller address and disable the unrelated candidate with zero. |
+| `BackendUnavailable` | Compile and pass the backend corresponding to the detected controller. |
+| `BackendFailed` | Check PTN5110 PHY and board callbacks or the FUSB302B HAL and mode binding. |
+| `AlreadyStarted` | Continue polling the active port. |
 
-Firmware can share a C++ port API across controllers. The chip driver owns I²C
-registers and native PD state. The board adapter supplies bus, timing, IRQ and
-power control. A common Alternate Mode policy can manage discovery, mode
-activation and exclusive routing independently of the selected chip. The
-board provides the external mux, lane assignment and PHY for each physical
-mode. Historical Ellisys reports document their original setup.
+## Trace attach and negotiation
 
-[ST-LINE wiki article](https://www.stline.it/wiki/usbpd-stack/) · [Open Lab project](https://www.stline.it/open-lab/usbpd-stack/)
+1. Confirm that ALERT or INT_N is high while idle and can go low. Verify that the GPIO/EXTI configuration uses the correct polarity. On STM32, check that the board callback forwards the pin mask to `PD_PortStm32_DispatchExti()`.
+2. Log `state().attached` and `state().contracted` separately. If attachment works, capture Source_Capabilities, Request, Accept and PS_RDY. Check the configured current limit against the offered 5 V PDO.
+3. For PTN5110, inspect the TCPCI alert and fault status if the contract repeatedly drops. Review the board VBUS switches and discharge path. For FUSB302B, verify that the board HAL provides chip register reads and writes plus a working millisecond clock.
+4. For a mode failure after a successful contract, log the requested mode, route owner and mode result. Follow the [mode diagnostics](Alternate-Modes#request-and-release-a-mode).
+
+## NXP references
+
+The PTN5110 driver retains the MCUXpresso 25.06.00 baseline with selected 26.09.00 fixes to VCONN initialization and zero-length reception handling. For PTN5110NTHQ, consult the errata when investigating unpowered CC behavior. The erratum includes a board circuit workaround. [PTN5110 data sheet](https://www.nxp.com/docs/en/data-sheet/PTN5110.pdf) · [PTN5110NTHQ errata](https://www.nxp.com/docs/en/errata/ES_PTN5110NTHQ.pdf) · [NXP middleware 26.09.00](https://github.com/nxp-mcuxpresso/mcuxsdk-middleware-usb/tree/release/26.09.00/pd)
