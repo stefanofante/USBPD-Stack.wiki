@@ -93,23 +93,22 @@ include `PD_CONFIG_MAX_PORT`, `PD_CONFIG_ALT_MODE_SUPPORT` and
   information and IRQ priorities in `pd_phy_stm32_config_t`.
 - The adapter takes care of EXTI dispatching through `PD_PortStm32_DispatchExti`.
 
-## PlatformIO Example
+## Build the firmware examples
 
-```ini
-[env:esp32s3]
-platform    = espressif32
-framework   = espidf
-board       = esp32s3dev
-build_flags = -DPD_CONFIG_TARGET_ESP32S3=1
+Run these commands from the root of the USBPD-Stack checkout. Each example
+includes the PTN5110 and FUSB302B backends and probes the wired controller at
+startup.
 
-[env:stm32h743]
-platform    = ststm32
-framework   = stm32cube
-board       = disco_h743zi
-build_flags = -DPD_CONFIG_TARGET_STM32=1
-```
+| Framework and board | Command |
+| --- | --- |
+| Arduino on Adafruit QT Py ESP32-S3 N4R2 | `pio run -e usbpd_example_arduino` |
+| Native ESP-IDF on ESP32-S3-DevKitC-1 | `pio run -d examples/esp32s3` |
+| STM32Cube and FreeRTOS on Nucleo F303RE | `pio run -e nucleo_f303re` |
+| STM32Cube and FreeRTOS on Nucleo F446RE | `pio run -e nucleo_f446re` |
+| STM32Cube and FreeRTOS on Nucleo H743ZI | `pio run -e nucleo_h743zi` |
 
-Include headers from `include/` and add the sources under `src/` to your build.
+See the wiring and direct ESP-IDF build commands in the repository.
+[Examples and commands](https://github.com/stefanofante/USBPD-Stack/tree/develop#examples) · [Board wiring](https://github.com/stefanofante/USBPD-Stack/blob/develop/docs/library_usage.md#stm32-nucleo-examples)
 
 ## Diagnostics
 
