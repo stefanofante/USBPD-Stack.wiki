@@ -5,8 +5,7 @@
 # USBPD-Stack
 
 The `develop` branch now exposes a common C++ port API with I²C identification
-for PTN5110 and FUSB302B. It includes the NXP backend and the C++ FUSB302B
-adapter. Building the FUSB302B path requires a compatible local onsemi core.
+for PTN5110 and FUSB302B. It includes the NXP backend, the onsemi FUSB302B v4.1.2 core and its C++ adapter.
 The shared Alt Mode policy and platform examples are in the source repository.
 [Source and examples](https://github.com/stefanofante/USBPD-Stack/tree/develop)
 
